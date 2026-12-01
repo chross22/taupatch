@@ -135,7 +135,7 @@ covariates:
       # false, so `n: 1` would name this key FALSE and the step would silently
       # fall back to a one-month lag. taupatch recovers the spelling on read,
       # but quoting keeps the file correct for anything else that opens it.
-      "n": 1                 # CHL_lag1; last month's bloom feeds this month
+      "n": 1                 # CHL_lag1month; last month's bloom feeds this month
     - type: integrate_covariate
       vars: [CHL]
       window: year           # CHL_int; the original pipeline's int_chl
