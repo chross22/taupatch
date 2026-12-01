@@ -545,7 +545,7 @@ covariates:
       bottom: BOTT             # SST_BOTT_vgrad, the stratification index
     - type: lag_covariate
       vars: [CHL]
-      "n": 1                   # CHL_lag1 - see the note on quoting below
+      "n": 1                   # CHL_lag1month - see the note on quoting below
     - type: integrate_covariate
       vars: [CHL]
       window: year             # CHL_int, the original pipeline's int_chl

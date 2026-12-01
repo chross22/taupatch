@@ -88,7 +88,7 @@ derivoce_covariates <- function() {
     ),
     temporal_gradient = list(
       label = "Temporal gradient",
-      units = "source units per step, day, or month",
+      units = "source units per `by` (default per month)",
       description = paste(
         "Rate of change between consecutive time steps at each location: how fast",
         "conditions are shifting, as distinct from what they currently are."
@@ -101,13 +101,16 @@ derivoce_covariates <- function() {
       label = "Lagged covariate",
       units = "source units",
       description = paste(
-        "The value n steps back. Populations respond with a delay: a bloom feeds",
-        "the animals sampled a month later, not those sampled during it."
+        "The value n calendar units (`by`, default month) back. Populations",
+        "respond with a delay: a bloom feeds the animals sampled a month later,",
+        "not those sampled during it."
       ),
       inputs = c(vars = ""),
       neighbourhood = FALSE,
       outputs = function(spec) {
-        paste0(spec$vars, spec$suffix %||% paste0("_lag", spec$n %||% 1))
+        # derivoce names the unit: SST_lag1month, not SST_lag1.
+        paste0(spec$vars, spec$suffix %||%
+                 paste0("_lag", spec$n %||% 1, spec$by %||% "month"))
       }
     ),
     integrate_covariate = list(
@@ -338,6 +341,13 @@ normalize_derivoce_spec <- function(spec) {
   # YAML gives a list rather than a vector for any sequence it cannot simplify;
   # derivoce takes vectors.
   spec[] <- lapply(spec, function(value) if (is.list(value)) unlist(value) else value)
+
+  # derivoce counts back in calendar units and has no default unit, since a
+  # daily record and a monthly one differ. Every covariate here is a monthly
+  # mean (see covariate_catalog.R), so a step that does not say is monthly.
+  if (spec$type %in% c("lag_covariate", "temporal_gradient") && is.null(spec$by)) {
+    spec$by <- "month"
+  }
   spec
 }
 
@@ -556,16 +566,18 @@ derivoce_choices <- function(selected, bathymetry = character(),
     list(type = "temporal_gradient", suffix = "_tgrad", group = "Temporal",
          label = "Rate of change in %s (per month)", expensive = FALSE,
          step = function(v) list(type = "temporal_gradient", vars = v,
-                                 per = "month")),
-    list(type = "lag_covariate", suffix = "_lag1", group = "Temporal",
+                                 by = "month")),
+    list(type = "lag_covariate", suffix = "_lag1month", group = "Temporal",
          label = "%s one month earlier", expensive = FALSE,
-         step = function(v) list(type = "lag_covariate", vars = v, n = 1)),
+         step = function(v) list(type = "lag_covariate", vars = v, n = 1,
+                                 by = "month")),
     # Twelve monthly steps back is the same month a year earlier, which asks a
     # different question from last month: whether conditions a full cycle ago
     # set up this year's population, rather than whether last month fed it.
-    list(type = "lag_covariate", suffix = "_lag12", group = "Temporal",
+    list(type = "lag_covariate", suffix = "_lag12month", group = "Temporal",
          label = "%s one year earlier", expensive = FALSE,
-         step = function(v) list(type = "lag_covariate", vars = v, n = 12)),
+         step = function(v) list(type = "lag_covariate", vars = v, n = 12,
+                                 by = "month")),
     list(type = "integrate_covariate", suffix = "_int", group = "Temporal",
          label = "%s accumulated since January", expensive = FALSE,
          step = function(v) list(type = "integrate_covariate", vars = v,

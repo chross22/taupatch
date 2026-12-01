@@ -56,7 +56,7 @@ test_that("predicted column names match the columns derivoce produces", {
   expect_setequal(setdiff(names(derived), names(env)), derivoce_names(config))
   expect_setequal(
     derivoce_names(config),
-    c("SST_grad", "SSS_grad", "strat", "SST_tgrad", "CHL_lag2", "CHL_int",
+    c("SST_grad", "SSS_grad", "strat", "SST_tgrad", "CHL_lag2month", "CHL_int",
       "speed", "EKE")
   )
 })
@@ -76,9 +76,9 @@ test_that("derived covariates carry real values, not just columns", {
 
   # The lag is undefined in the first step and equals the previous step's value
   # after it, matched by location rather than row order.
-  expect_true(all(is.na(flat$SST_lag1[flat$MONTH == 6])))
-  expect_false(any(is.na(flat$SST_lag1[flat$MONTH == 7])))
-  expect_equal(sort(flat$SST_lag1[flat$MONTH == 7]), sort(flat$SST[flat$MONTH == 6]))
+  expect_true(all(is.na(flat$SST_lag1month[flat$MONTH == 6])))
+  expect_false(any(is.na(flat$SST_lag1month[flat$MONTH == 7])))
+  expect_equal(sort(flat$SST_lag1month[flat$MONTH == 7]), sort(flat$SST[flat$MONTH == 6]))
 })
 
 test_that("a lag written 'n: 2' in a config file lags by two steps", {
@@ -98,7 +98,7 @@ test_that("a lag written 'n: 2' in a config file lags by two steps", {
   spec <- config$covariates$derivoce[[1]]
   expect_equal(spec$n, 2)
   expect_null(spec[["FALSE"]])
-  expect_equal(derivoce_names(config), "SST_lag2")
+  expect_equal(derivoce_names(config), "SST_lag2month")
 
   env <- fetch_covariates(config, years = 2018, months = 6:8)
   derived <- suppressMessages(add_derivoce_covariates(env, config))
@@ -106,9 +106,9 @@ test_that("a lag written 'n: 2' in a config file lags by two steps", {
 
   # Two steps back: undefined for the first two months rather than the first,
   # and August carries June's value.
-  expect_true(all(is.na(flat$SST_lag2[flat$MONTH %in% c(6, 7)])))
-  expect_false(any(is.na(flat$SST_lag2[flat$MONTH == 8])))
-  expect_equal(sort(flat$SST_lag2[flat$MONTH == 8]), sort(flat$SST[flat$MONTH == 6]))
+  expect_true(all(is.na(flat$SST_lag2month[flat$MONTH %in% c(6, 7)])))
+  expect_false(any(is.na(flat$SST_lag2month[flat$MONTH == 8])))
+  expect_equal(sort(flat$SST_lag2month[flat$MONTH == 8]), sort(flat$SST[flat$MONTH == 6]))
 })
 
 test_that("steps chain, so a step can read what an earlier one produced", {
@@ -200,7 +200,7 @@ test_that("a neighbourhood step warns when its input was upsampled", {
   # source grid; the lag of the same variable is unaffected, so only one warns.
   expect_warning(derived <- suppressMessages(add_derivoce_covariates(env, config)),
                  "upsampled from a coarser product")
-  expect_true(all(c("CHL_grad", "CHL_lag1") %in% names(derived)))
+  expect_true(all(c("CHL_grad", "CHL_lag1month") %in% names(derived)))
   # The record of which variables were upsampled survives for later stages.
   expect_equal(attr(derived, "upsampled"), "CHL")
 })
@@ -253,7 +253,7 @@ test_that("a derivoce block survives being read from a config file", {
   config <- load_config(path)
 
   expect_gt(length(config$covariates$derivoce), 0)
-  expect_true(all(c("SST_grad", "CHL_lag1") %in% derivoce_names(config)))
+  expect_true(all(c("SST_grad", "CHL_lag1month") %in% derivoce_names(config)))
 
   # And the same through a config the generator wrote.
   dir <- tempfile("configs"); dir.create(dir)
@@ -262,7 +262,7 @@ test_that("a derivoce block survives being read from a config file", {
     selected = c("SST", "BOTT"), bathymetry = character(), transform = list(),
     derivoce = list(list(type = "lag_covariate", vars = "SST", n = 2))
   )
-  expect_equal(derivoce_names(load_config(generated)), "SST_lag2")
+  expect_equal(derivoce_names(load_config(generated)), "SST_lag2month")
 })
 
 test_that("a run with no derivoce block is untouched", {
@@ -273,4 +273,17 @@ test_that("a run with no derivoce block is untouched", {
 
   env <- fetch_covariates(config, years = 2018, months = 6)
   expect_identical(add_derivoce_covariates(env, config), env)
+})
+
+test_that("a lag or temporal gradient counts in months unless told otherwise", {
+  expect_equal(normalize_derivoce_spec(list(type = "lag_covariate", vars = "SST"))$by,
+               "month")
+  expect_equal(normalize_derivoce_spec(list(type = "temporal_gradient", vars = "SST"))$by,
+               "month")
+  expect_null(normalize_derivoce_spec(list(type = "horizontal_gradient", vars = "SST"))$by)
+
+  daily <- normalize_derivoce_spec(list(type = "lag_covariate", vars = "SST", n = 7,
+                                        by = "day"))
+  expect_equal(daily$by, "day")
+  expect_equal(derivoce_covariates()$lag_covariate$outputs(daily), "SST_lag7day")
 })
